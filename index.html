@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>考試監考資訊看板</title>
+<style>
+  :root{
+    --bg:#faf6ec;            /* 暖奶油底 */
+    --bg2:#f1e9d6;
+    --card:#fffdf7;          /* 白卡 */
+    --ink:#33473f;           /* 主文字 深墨綠 */
+    --ink-dim:#8a8775;       /* 次要灰 */
+    --amber:#cf942b;         /* 琥珀強調 */
+    --amber-soft:#e6b85c;
+    --rust:#c47a4e;          /* 赭石 */
+    --alert:#d4604f;         /* 警示紅 */
+    --ok:#5f9e72;            /* 進行中綠 */
+    --line:rgba(51,71,63,.12);
+    --shadow:0 8px 26px rgba(120,100,60,.14);
+    --kai:"標楷體","DFKai-SB","BiauKai","KaiTi","STKaiti",serif;
+    --num:"SF Mono","Cascadia Mono","Roboto Mono",ui-monospace,"Menlo",monospace;
+    --scale:1;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(130% 90% at 50% -10%, #fffdf6 0%, var(--bg) 50%, var(--bg2) 100%);
+    color:var(--ink);
+    font-family:var(--kai);
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+    position:relative;
+  }
+  /* 細微紙質紋理 */
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
+    background-image:radial-gradient(rgba(120,90,40,.035) 1px, transparent 1px);
+    background-size:4px 4px;opacity:.7;
+  }
+
+  .stage{
+    position:relative;z-index:3;height:100%;
+    display:grid;grid-template-rows:auto 1fr auto;
+    padding:calc(2.2vh * var(--scale)) calc(2.8vw * var(--scale));
+    gap:calc(1.4vh * var(--scale));
+  }
+
+  /* 頂部 */
+  header{display:flex;justify-content:space-between;align-items:flex-start;gap:2vw}
+  .school{display:flex;flex-direction:column;gap:.2em}
+  .school .name{font-size:calc(2.5vw * var(--scale));font-weight:700;letter-spacing:.04em;color:var(--ink)}
+  .school .exam{font-size:calc(1.45vw * var(--scale));color:var(--rust);letter-spacing:.05em}
+  .datebox{text-align:right;font-family:var(--num)}
+  .datebox .date{font-size:calc(1.6vw * var(--scale));color:var(--ink-dim);letter-spacing:.04em}
+  .datebox .week{font-size:calc(1.15vw * var(--scale));color:var(--amber);margin-top:.2em}
+  .room-tag{
+    margin-top:.45em;font-family:var(--kai);display:inline-block;align-self:flex-end;
+    background:var(--amber);color:#fff;font-weight:700;
+    font-size:calc(1.2vw * var(--scale));padding:.18em .8em;border-radius:.4em;box-shadow:0 3px 8px rgba(207,148,43,.35);
+  }
+
+  /* 中央 */
+  main{display:grid;grid-template-columns:1fr 1fr;gap:calc(2.2vw * var(--scale));align-items:center;min-height:0}
+
+  /* 左：雙時鐘 */
+  .clocks{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(1.2vh * var(--scale))}
+  .analog{width:calc(22vw * var(--scale));max-width:42vh;aspect-ratio:1}
+  .analog svg{width:100%;height:100%;filter:drop-shadow(0 10px 22px rgba(120,100,60,.18))}
+  .digital{
+    font-family:var(--num);font-weight:600;
+    font-size:calc(5.4vw * var(--scale));line-height:1;letter-spacing:.01em;
+    font-variant-numeric:tabular-nums;color:var(--ink);
+  }
+  .digital .sec{font-size:.4em;color:var(--amber);vertical-align:.5em;margin-left:.08em}
+
+  /* 右：考試資訊 + 人數 */
+  .info{display:flex;flex-direction:column;gap:calc(1.5vh * var(--scale));min-width:0}
+  .period-line{display:flex;align-items:baseline;gap:.5em;flex-wrap:wrap}
+  .period-badge{font-size:calc(1.4vw * var(--scale));color:#fff;background:var(--rust);padding:.1em .6em;border-radius:.35em;font-weight:700}
+  .subject{font-size:calc(4vw * var(--scale));font-weight:700;letter-spacing:.08em;color:var(--amber)}
+  .timeinfo .row{display:flex;justify-content:space-between;align-items:baseline;font-size:calc(1.25vw * var(--scale));color:var(--ink-dim);font-family:var(--num);margin-bottom:.4em}
+  .status{font-weight:700;letter-spacing:.06em;font-size:calc(1.6vw * var(--scale));margin-bottom:.3em}
+  .status.running{color:var(--ok)} .status.soon{color:var(--amber)}
+  .status.ending{color:var(--alert);animation:pulse 1s infinite}
+  .status.done{color:var(--ink-dim)} .status.before{color:var(--rust)}
+  @keyframes pulse{50%{opacity:.4}}
+  .countdown{font-family:var(--num);font-weight:600;font-size:calc(3vw * var(--scale));font-variant-numeric:tabular-nums;color:var(--ink)}
+  .progress{height:calc(1vh * var(--scale));min-height:9px;background:rgba(51,71,63,.1);border-radius:99px;overflow:hidden;margin-top:.6em;border:1px solid var(--line)}
+  .progress>i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--ok),var(--amber));transition:width .8s linear}
+  .progress.ending>i{background:linear-gradient(90deg,var(--rust),var(--alert))}
+
+  .panel-title{font-size:calc(1.4vw * var(--scale));color:var(--ink-dim);letter-spacing:.1em;display:flex;justify-content:space-between;align-items:center;margin-top:.4em}
+  .panel-title .proctor{color:var(--rust)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(1vw * var(--scale))}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:.8em;padding:calc(1.3vh * var(--scale)) calc(.5vw * var(--scale));text-align:center;box-shadow:var(--shadow)}
+  .stat .label{font-size:calc(1vw * var(--scale));color:var(--ink-dim);letter-spacing:.04em}
+  .stat .val{font-family:var(--num);font-weight:700;font-size:calc(2.8vw * var(--scale));line-height:1.05;font-variant-numeric:tabular-nums}
+  .stat .unit{font-family:var(--kai);font-size:.34em;color:var(--ink-dim);margin-left:.1em}
+  .stat.should .val{color:var(--ink)}
+  .stat.absent .val{color:var(--alert)}
+  .stat.moved  .val{color:var(--rust)}
+  .stat.present{background:linear-gradient(160deg,#fff6e2,#fdedcf);border-color:rgba(207,148,43,.4)}
+  .stat.present .label{color:var(--amber)}
+  .stat.present .val{color:var(--amber)}
+
+  /* 底部 */
+  footer{display:flex;justify-content:space-between;align-items:center;gap:1.4vw;border-top:2px dashed var(--line);padding-top:calc(1.1vh * var(--scale))}
+  .next{font-size:calc(1.2vw * var(--scale));color:var(--ink-dim);white-space:nowrap}
+  .next b{color:var(--rust);font-weight:700}
+  .notice{flex:1;text-align:center;font-size:calc(1.45vw * var(--scale));color:var(--ink);min-height:1.4em;letter-spacing:.04em;transition:opacity .3s}
+  .notice .marker{color:var(--amber);margin-right:.4em}
+  .tools{display:flex;gap:.5em;flex-shrink:0}
+  .tools button{font-family:var(--kai);background:var(--card);color:var(--ink-dim);border:1px solid var(--line);border-radius:.5em;padding:.4em .7em;font-size:calc(.9vw * var(--scale));cursor:pointer;transition:.2s;white-space:nowrap}
+  .tools button:hover{color:var(--ink);border-color:var(--amber);background:#fff6e6}
+  .tools button.on{color:#fff;background:var(--ok);border-color:var(--ok)}
+
+  /* YouTube 鈴聲 player（小視窗，角落） */
+  #ytBell{position:fixed;right:14px;bottom:76px;z-index:35;width:172px;height:97px;border-radius:8px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line);opacity:.5;transition:.3s;background:#000}
+  #ytBell.hide{opacity:0;width:1px;height:1px;pointer-events:none;border:none;box-shadow:none}
+  #ytBell:hover{opacity:1}
+
+  /* 設定面板 */
+  .overlay{position:fixed;inset:0;z-index:50;background:rgba(40,34,20,.55);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:3vh 3vw}
+  .overlay.show{display:flex}
+  .modal{background:var(--card);color:var(--ink);border-radius:16px;width:min(980px,96vw);max-height:92vh;overflow:auto;font-family:var(--kai);box-shadow:0 30px 80px rgba(60,45,20,.4)}
+  .modal h2{background:var(--ink);color:var(--bg);padding:18px 26px;font-size:22px;letter-spacing:.06em;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2}
+  .modal h2 .x{cursor:pointer;font-size:26px;color:rgba(255,255,255,.7);line-height:1;border:none;background:none}
+  .modal .body{padding:22px 26px 8px}
+  .modal .sect{margin-bottom:22px}
+  .modal .sect>.cap{font-size:17px;font-weight:700;color:var(--ink);margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .modal .sect>.cap .hint{font-size:12px;font-weight:400;color:var(--ink-dim)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+  .fld{display:flex;flex-direction:column;gap:5px}
+  .fld label{font-size:14px;color:var(--ink);font-weight:700}
+  .fld input[type=text],.fld input:not([type]),.fld input[type=number],.fld input[type=url]{font-family:var(--kai);font-size:16px;padding:9px 11px;border:1.5px solid #d8d0bb;border-radius:8px;background:#fffefb;color:var(--ink);width:100%}
+  .fld input:focus{outline:none;border-color:var(--rust);box-shadow:0 0 0 3px rgba(196,122,78,.18)}
+  .fld input[type=number]{font-family:var(--num)}
+  .chk{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink);padding:6px 0;cursor:pointer}
+  .chk input{width:18px;height:18px;accent-color:var(--ok);cursor:pointer}
+  .inline-num{width:64px!important;display:inline-block!important;font-family:var(--num)!important;padding:4px 6px!important;font-size:15px!important;border:1.5px solid #d8d0bb;border-radius:6px;background:#fffefb;color:var(--ink)}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  table th{background:var(--bg2);color:var(--ink);padding:8px 6px;font-weight:700;border:1px solid #d8d0bb}
+  table td{border:1px solid #e3dcc8;padding:4px}
+  table input{width:100%;border:none;background:transparent;font-family:var(--kai);font-size:15px;padding:6px 4px;color:var(--ink)}
+  table input[type=time]{font-family:var(--num)}
+  table input:focus{outline:none;background:#fff6e6}
+  .rowdel{cursor:pointer;color:var(--alert);border:none;background:none;font-size:18px;width:100%}
+  .modal .actions{display:flex;flex-wrap:wrap;gap:10px;padding:16px 26px 24px;position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line)}
+  .btn{font-family:var(--kai);font-size:16px;font-weight:700;padding:11px 20px;border-radius:9px;border:none;cursor:pointer;transition:.2s}
+  .btn.pri{background:var(--ink);color:var(--bg)} .btn.pri:hover{background:#3f574d}
+  .btn.amber{background:var(--amber);color:#fff} .btn.amber:hover{background:var(--amber-soft)}
+  .btn.ghost{background:none;border:1.5px solid #c9c0aa;color:var(--ink-dim)} .btn.ghost:hover{border-color:var(--ink);color:var(--ink)}
+  .btn.add{background:var(--bg2);color:var(--ink)}
+  .sharebox{margin-top:10px;display:none}
+  .sharebox.show{display:block}
+  .sharebox textarea{width:100%;height:64px;font-family:var(--num);font-size:12px;padding:10px;border:1.5px solid #d8d0bb;border-radius:8px;resize:none;background:#fffefb;color:var(--ink)}
+  .sharebox p{font-size:13px;color:var(--ink-dim);margin:8px 0 4px}
+  .tools .setbtn{margin-left:.5em;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .tools .setbtn:hover{background:#3f574d;color:var(--bg);border-color:#3f574d}
+
+  @media (max-width:820px){
+    main{grid-template-columns:1fr}
+    .digital{font-size:calc(11vw * var(--scale))}
+    .subject{font-size:calc(8vw * var(--scale))}
+    .analog{width:calc(46vw * var(--scale))}
+    .stats{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <header>
+    <div class="school">
+      <span class="name" id="schoolName">○○國民小學</span>
+      <span class="exam" id="examName">114學年度第二學期　第一次定期評量</span>
+    </div>
+    <div class="datebox">
+      <div class="date" id="dateStr">—</div>
+      <div class="week" id="weekStr">—</div>
+      <span class="room-tag" id="roomTag" style="display:none"></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- 左：類比鐘 + 數字鐘 -->
+    <div class="clocks">
+      <div class="analog">
+        <svg viewBox="0 0 200 200" id="analogClock">
+          <circle cx="100" cy="100" r="96" fill="#fffdf7" stroke="#e2d8bf" stroke-width="3"/>
+          <circle cx="100" cy="100" r="90" fill="none" stroke="#f0e7d2" stroke-width="1"/>
+          <g id="ticks"></g>
+          <g id="nums" font-family="var(--num)" font-size="11" fill="#8a8775" text-anchor="middle"></g>
+          <line id="hHand" x1="100" y1="100" x2="100" y2="55" stroke="#33473f" stroke-width="5.5" stroke-linecap="round"/>
+          <line id="mHand" x1="100" y1="100" x2="100" y2="34" stroke="#33473f" stroke-width="3.5" stroke-linecap="round"/>
+          <line id="sHand" x1="100" y1="112" x2="100" y2="26" stroke="#cf942b" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="5" fill="#33473f"/>
+          <circle cx="100" cy="100" r="2.3" fill="#cf942b"/>
+        </svg>
+      </div>
+      <div class="digital" id="digital">--:--<span class="sec" id="sec">--</span></div>
+    </div>
+
+    <!-- 右：考試資訊 + 人數 -->
+    <div class="info">
+      <div class="period-line">
+        <span class="period-badge" id="periodBadge">第一節</span>
+        <span class="subject" id="subject">國語</span>
+      </div>
+      <div class="timeinfo">
+        <div class="row"><span id="timeRange">08:00 – 08:40</span><span id="elapsedNote"></span></div>
+        <div class="status running" id="statusText">考試進行中</div>
+        <div class="countdown" id="countdown">--:--</div>
+        <div class="progress" id="progressWrap"><i id="progressBar"></i></div>
+      </div>
+      <div class="panel-title"><span>本試場應考統計</span><span class="proctor" id="proctorTag"></span></div>
+      <div class="stats">
+        <div class="stat should"><div class="label">應考</div><div class="val"><span id="vShould">0</span><span class="unit">人</span></div></div>
+        <div class="stat absent"><div class="label">缺考</div><div class="val"><span id="vAbsent">0</span><span class="unit">人</span></div></div>
+        <div class="stat moved"><div class="label">另闢試場</div><div class="val"><span id="vMoved">0</span><span class="unit">人</span></div></div>
+        <div class="stat present"><div class="label">實際到考</div><div class="val"><span id="vPresent">0</span><span class="unit">人</span></div></div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="next" id="nextInfo">下一節：—</div>
+    <div class="notice" id="noticeText"></div>
+    <div class="tools">
+      <button id="bellBtn" title="第一次使用請先點此解鎖瀏覽器自動播放">🔔 啟用鈴聲</button>
+      <button id="testBell" title="試聽鈴聲">▶ 試聽</button>
+      <button id="fsBtn">⛶ 全螢幕</button>
+      <button id="szDown">A−</button>
+      <button id="szUp">A＋</button>
+      <button id="gearBtn" class="setbtn" title="設定（鍵盤 S）">⚙ 設定</button>
+    </div>
+  </footer>
+</div>
+
+<div id="ytBell" class="hide"><div id="ytplayer"></div></div>
+
+<!-- 設定面板 -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2>監考看板設定 <button class="x" id="closeX">×</button></h2>
+    <div class="body">
+
+      <div class="sect">
+        <div class="cap">一、全校統一資訊 <span class="hint">（教務處設定一次，可產生分享網址給各班）</span></div>
+        <div class="grid">
+          <div class="fld"><label>學校名稱</label><input id="iSchool" placeholder="○○國民小學"></div>
+          <div class="fld"><label>評量名稱</label><input id="iExam" placeholder="114學年度第二學期 第一次定期評量"></div>
+        </div>
+      </div>
+
+      <div class="sect">
+        <div class="cap">二、節次／科目／考試時間／監考老師 <span class="hint">（依時間自動切換，鈴聲依此排程；監考老師為各班自填、不隨分享網址帶出）</span></div>
+        <table>
+          <thead><tr><th style="width:14%">節次</th><th style="width:22%">科目</th><th style="width:24%">監考老師</th><th style="width:18%">開始</th><th style="width:18%">結束</th><th style="width:4%"></th></tr></thead>
+          <tbody id="periodRows"></tbody>
+        </table>
+        <button class="btn add" id="addRow" style="margin-top:10px">＋ 新增一節</button>
+      </div>
+
+      <div class="sect">
+        <div class="cap">三、鈴聲設定 <span class="hint">（取代學校鐘聲，由大屏播放 YouTube 音樂）</span></div>
+        <div class="grid">
+          <div class="fld"><label>YouTube 鈴聲網址</label><input id="iBellUrl" type="url" placeholder="https://www.youtube.com/watch?v=..."></div>
+          <div class="fld"><label>每次播放秒數（0＝整首播完）</label><input id="iBellSec" type="number" min="0" value="55"></div>
+        </div>
+        <div style="margin-top:6px">
+          <label class="chk"><input type="checkbox" id="iBellStart"> 節次<b>開始</b>時響鈴（上課鐘）</label>
+          <label class="chk"><input type="checkbox" id="iBellEnd"> 節次<b>結束</b>時響鈴（下課鐘）</label>
+          <label class="chk"><input type="checkbox" id="iBellWarn"> 結束前 <input type="number" id="iWarnMin" class="inline-num" min="1" value="5"> 分鐘響<b>預備鈴</b></label>
+        </div>
+        <p style="font-size:13px;color:var(--ink-dim);margin-top:8px;line-height:1.6">※ 因瀏覽器限制，每次大屏開啟後請先點畫面右下角的「<b>🔔 啟用鈴聲</b>」按鈕一次，排程鈴聲才能自動發聲。可按「▶ 試聽」確認音量。</p>
+      </div>
+
+      <div class="sect">
+        <div class="cap">四、本試場資訊 <span class="hint">（每間教室各自填，存於本機）</span></div>
+        <div class="grid">
+          <div class="fld"><label>試場／班級名稱</label><input id="iRoom" placeholder="例：301　第3試場"></div>
+          <div class="fld"><label>應考人數</label><input id="iShould" type="number" min="0" value="0"></div>
+          <div class="fld"><label>缺考人數</label><input id="iAbsent" type="number" min="0" value="0"></div>
+          <div class="fld"><label>另闢試場人數</label><input id="iMoved" type="number" min="0" value="0"></div>
+        </div>
+      </div>
+
+      <div class="sect">
+        <div class="cap">五、跑馬燈注意事項 <span class="hint">（多則以｜分隔，底部輪播；留空則隱藏）</span></div>
+        <div class="fld"><input id="iNotice" placeholder="作答完畢請仔細檢查｜核對姓名座號是否填寫正確"></div>
+      </div>
+
+      <div class="sharebox" id="shareBox">
+        <p>📤 全校設定分享網址（含學校、評量、節次表、鈴聲設定，<b>不含</b>各班人數）— 複製後發給各班導師，於大屏開啟即自動帶入：</p>
+        <textarea id="shareUrl" readonly></textarea>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn pri" id="saveBtn">儲存並套用</button>
+      <button class="btn amber" id="shareBtn">產生分享網址</button>
+      <button class="btn ghost" id="resetBtn">還原預設</button>
+      <button class="btn ghost" id="cancelBtn" style="margin-left:auto">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- 安全儲存（部署用 localStorage，預覽自動降級記憶體） ---------- */
+const Store=(()=>{let mem={},ok=false;try{const k="__t";localStorage.setItem(k,"1");localStorage.removeItem(k);ok=true;}catch(e){}
+  return{get(k){try{return ok?localStorage.getItem(k):(mem[k]??null);}catch(e){return mem[k]??null;}},
+         set(k,v){try{ok?localStorage.setItem(k,v):(mem[k]=v);}catch(e){mem[k]=v;}}};})();
+
+/* ---------- 預設 ---------- */
+const DEFAULT={
+  school:"○○國民小學",
+  exam:"114學年度第二學期　第一次定期評量",
+  periods:[
+    {name:"第一節",subject:"國語",start:"08:00",end:"08:40"},
+    {name:"第二節",subject:"數學",start:"08:50",end:"09:30"},
+    {name:"第三節",subject:"社會",start:"10:00",end:"10:40"},
+    {name:"第四節",subject:"自然",start:"10:50",end:"11:30"}
+  ],
+  notice:"作答完畢請務必再次檢查，確認沒有漏答或劃錯｜請仔細核對姓名、座號、班級是否填寫正確｜劃記答案卡務必清楚，修改請完全擦拭乾淨｜檢查每一頁是否都有作答，勿遺漏背面題目",
+  bellUrl:"https://www.youtube.com/watch?v=yDETNSA-u6M",
+  bellSec:55, bellStart:true, bellEnd:true, bellWarn:false, warnMin:5
+};
+
+let SchoolCfg={school:DEFAULT.school,exam:DEFAULT.exam,periods:DEFAULT.periods.map(p=>({...p})),notice:DEFAULT.notice,
+  bellUrl:DEFAULT.bellUrl,bellSec:DEFAULT.bellSec,bellStart:DEFAULT.bellStart,bellEnd:DEFAULT.bellEnd,bellWarn:DEFAULT.bellWarn,warnMin:DEFAULT.warnMin};
+let RoomCfg={room:"",proctors:{},should:0,absent:0,moved:0};
+
+function loadConfig(){
+  try{const s=Store.get("examboard_school");if(s)SchoolCfg=Object.assign(SchoolCfg,JSON.parse(s));}catch(e){}
+  try{const r=Store.get("examboard_room");if(r)RoomCfg=Object.assign(RoomCfg,JSON.parse(r));}catch(e){}
+  if(location.hash.startsWith("#cfg=")){
+    try{const d=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(5)))));
+      ["school","exam","notice","bellUrl","bellSec","bellStart","bellEnd","bellWarn","warnMin"].forEach(k=>{if(d[k]!=null)SchoolCfg[k]=d[k];});
+      if(Array.isArray(d.periods)&&d.periods.length)SchoolCfg.periods=d.periods;
+      Store.set("examboard_school",JSON.stringify(SchoolCfg));
+    }catch(e){console.warn("分享網址解析失敗",e);}
+  }
+}
+function saveSchool(){Store.set("examboard_school",JSON.stringify(SchoolCfg));}
+function saveRoom(){Store.set("examboard_room",JSON.stringify(RoomCfg));}
+
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const toMin=t=>{if(!t)return null;const[a,b]=t.split(":").map(Number);return a*60+b;};
+const WEEK=["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+
+/* ---------- 類比鐘刻度 ---------- */
+(function buildFace(){
+  const t=$("ticks"),n=$("nums");let s="";
+  for(let i=0;i<60;i++){const a=i*6*Math.PI/180,r1=i%5===0?78:83,r2=88;
+    const x1=100+r1*Math.sin(a),y1=100-r1*Math.cos(a),x2=100+r2*Math.sin(a),y2=100-r2*Math.cos(a);
+    s+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${i%5===0?'#33473f':'#cabfa3'}" stroke-width="${i%5===0?2.2:1}"/>`;}
+  t.innerHTML=s;
+  let ns="";for(let h=1;h<=12;h++){const a=h*30*Math.PI/180,r=66;
+    const x=100+r*Math.sin(a),y=100-r*Math.cos(a)+4;ns+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}">${h}</text>`;}
+  n.innerHTML=ns;
+})();
+
+/* ---------- YouTube 鈴聲 ---------- */
+let ytPlayer=null,ytReady=false,bellEnabled=false,bellStopTimer=null,curVideoId="";
+function ytId(url){try{const u=new URL(url);if(u.hostname.includes("youtu.be"))return u.pathname.slice(1);
+  return u.searchParams.get("v")||"";}catch(e){return "";}}
+window.onYouTubeIframeAPIReady=function(){
+  curVideoId=ytId(SchoolCfg.bellUrl)||"yDETNSA-u6M";
+  ytPlayer=new YT.Player("ytplayer",{height:"97",width:"172",videoId:curVideoId,
+    playerVars:{controls:0,disablekb:1,modestbranding:1,rel:0},
+    events:{onReady:()=>{ytReady=true;}}});
+};
+function ensureVideo(){const want=ytId(SchoolCfg.bellUrl);if(want&&want!==curVideoId&&ytPlayer&&ytReady){curVideoId=want;ytPlayer.cueVideoById(want);}}
+function enableBell(){
+  if(!ytReady){alert("鈴聲尚在載入，請稍候再試一次。");return;}
+  ensureVideo();
+  try{ytPlayer.mute();ytPlayer.playVideo();
+    setTimeout(()=>{ytPlayer.pauseVideo();ytPlayer.seekTo(0);ytPlayer.unMute();bellEnabled=true;updateBellBtn();},350);
+  }catch(e){console.warn(e);}
+}
+function ringBell(){
+  if(!ytReady||!ytPlayer)return;
+  ensureVideo();
+  try{ytPlayer.unMute();ytPlayer.setVolume(100);ytPlayer.seekTo(0);ytPlayer.playVideo();
+    $("ytBell").classList.remove("hide");
+    clearTimeout(bellStopTimer);
+    const sec=+SchoolCfg.bellSec||0;
+    if(sec>0)bellStopTimer=setTimeout(()=>{try{ytPlayer.pauseVideo();}catch(e){}$("ytBell").classList.add("hide");},sec*1000);
+    else $("ytBell").classList.remove("hide");
+  }catch(e){console.warn(e);}
+}
+function updateBellBtn(){const b=$("bellBtn");if(bellEnabled){b.textContent="🔔 鈴聲已啟用";b.classList.add("on");}else{b.textContent="🔔 啟用鈴聲";b.classList.remove("on");}}
+
+/* ---------- 主渲染 ---------- */
+let lastTick=null;
+function render(){
+  const now=new Date();
+  const h=now.getHours(),m=now.getMinutes(),s=now.getSeconds();
+  const nowMin=h*60+m, nowAbs=h*3600+m*60+s;
+
+  // 數字鐘
+  $("digital").innerHTML=`${pad(h)}:${pad(m)}<span class="sec">${pad(s)}</span>`;
+  // 類比鐘
+  const sa=s*6, ma=m*6+s*0.1, ha=(h%12)*30+m*0.5;
+  $("sHand").setAttribute("transform",`rotate(${sa} 100 100)`);
+  $("mHand").setAttribute("transform",`rotate(${ma} 100 100)`);
+  $("hHand").setAttribute("transform",`rotate(${ha} 100 100)`);
+  // 日期
+  $("dateStr").textContent=`${now.getFullYear()-1911}/${pad(now.getMonth()+1)}/${pad(now.getDate())}`;
+  $("weekStr").textContent=WEEK[now.getDay()];
+
+  $("schoolName").textContent=SchoolCfg.school||"";
+  $("examName").textContent=SchoolCfg.exam||"";
+  const rt=$("roomTag");
+  if(RoomCfg.room){rt.style.display="inline-block";rt.textContent="📍 "+RoomCfg.room;}else rt.style.display="none";
+
+  const should=+RoomCfg.should||0,absent=+RoomCfg.absent||0,moved=+RoomCfg.moved||0;
+  $("vShould").textContent=should;$("vAbsent").textContent=absent;$("vMoved").textContent=moved;
+  $("vPresent").textContent=Math.max(0,should-absent-moved);
+
+  const ps=(SchoolCfg.periods||[]).map(p=>({...p,sMin:toMin(p.start),eMin:toMin(p.end)}))
+    .filter(p=>p.sMin!=null&&p.eMin!=null).sort((a,b)=>a.sMin-b.sMin);
+  let cur=null,next=null;
+  for(const p of ps){if(nowMin>=p.sMin&&nowMin<p.eMin)cur=p;if(nowMin<p.sMin&&!next)next=p;}
+  let mode;
+  if(cur)mode="running";else if(next){cur=next;mode="before";}else mode="idle";
+
+  const badge=$("periodBadge"),subj=$("subject"),rng=$("timeRange"),st=$("statusText"),
+        cd=$("countdown"),pw=$("progressWrap"),pb=$("progressBar"),en=$("elapsedNote");
+  if(mode==="idle"){
+    badge.textContent="—";subj.textContent="休息中";
+    rng.textContent=ps.length?`今日 ${ps[0].start} 起`:"尚未設定節次";
+    st.className="status done";st.textContent="目前非考試時段";cd.textContent="—";pb.style.width="0%";en.textContent="";
+    $("proctorTag").textContent="";
+  }else{
+    badge.textContent=cur.name||"";subj.textContent=cur.subject||"";rng.textContent=`${cur.start} – ${cur.end}`;
+    const tName=(RoomCfg.proctors&&RoomCfg.proctors[cur.start])||"";
+    $("proctorTag").textContent=tName?("監考："+tName):"";
+    if(mode==="before"){
+      st.className="status before";st.textContent="尚未開始　即將進場";
+      cd.textContent="距開始 "+fmt(cur.sMin*60-nowAbs);pb.style.width="0%";pw.classList.remove("ending");en.textContent="";
+    }else{
+      const total=(cur.eMin-cur.sMin)*60,left=cur.eMin*60-nowAbs,elapsed=total-left;
+      pb.style.width=Math.min(100,Math.max(0,elapsed/total*100)).toFixed(1)+"%";
+      en.textContent=`已過 ${Math.floor(elapsed/60)} 分`;cd.textContent="距結束 "+fmt(left);
+      if(left<=300){st.className="status ending";st.textContent="⚠ 本節即將結束";pw.classList.add("ending");}
+      else{st.className="status running";st.textContent="考試進行中";pw.classList.remove("ending");}
+    }
+  }
+  const nxt=mode==="before"?null:next;
+  $("nextInfo").innerHTML=nxt?`下一節：<b>${nxt.name} ${nxt.subject}</b>（${nxt.start}）`:"下一節：本場考試結束";
+
+  // 鈴聲排程：剛跨過目標秒數才響一次
+  if(lastTick===null)lastTick=nowAbs;
+  const crossed=t=>lastTick<t&&nowAbs>=t;
+  for(const p of ps){
+    if(SchoolCfg.bellStart&&crossed(p.sMin*60))ringBell();
+    if(SchoolCfg.bellEnd&&crossed(p.eMin*60))ringBell();
+    if(SchoolCfg.bellWarn&&crossed(p.eMin*60-(+SchoolCfg.warnMin||5)*60))ringBell();
+  }
+  lastTick=nowAbs;
+}
+function fmt(sec){sec=Math.max(0,sec);return `${pad(Math.floor(sec/60))}:${pad(sec%60)}`;}
+
+/* ---------- 跑馬燈 ---------- */
+let notices=[],ni=0;
+function buildNotices(){notices=(SchoolCfg.notice||"").split("｜").map(x=>x.trim()).filter(Boolean);ni=0;}
+function rotateNotice(){const el=$("noticeText");if(!notices.length){el.textContent="";return;}
+  el.style.opacity=0;setTimeout(()=>{el.innerHTML=`<span class="marker">※</span>${notices[ni%notices.length]}`;el.style.opacity=1;ni++;},300);}
+
+/* ---------- 設定面板 ---------- */
+function openModal(){
+  $("iSchool").value=SchoolCfg.school;$("iExam").value=SchoolCfg.exam;$("iNotice").value=SchoolCfg.notice;
+  $("iBellUrl").value=SchoolCfg.bellUrl;$("iBellSec").value=SchoolCfg.bellSec;
+  $("iBellStart").checked=!!SchoolCfg.bellStart;$("iBellEnd").checked=!!SchoolCfg.bellEnd;
+  $("iBellWarn").checked=!!SchoolCfg.bellWarn;$("iWarnMin").value=SchoolCfg.warnMin;
+  $("iRoom").value=RoomCfg.room;
+  $("iShould").value=RoomCfg.should;$("iAbsent").value=RoomCfg.absent;$("iMoved").value=RoomCfg.moved;
+  renderRows((SchoolCfg.periods||[]).map(p=>({...p,teacher:(RoomCfg.proctors&&RoomCfg.proctors[p.start])||""})));
+  $("shareBox").classList.remove("show");$("overlay").classList.add("show");
+}
+function closeModal(){$("overlay").classList.remove("show");}
+function renderRows(rows){const tb=$("periodRows");tb.innerHTML="";
+  rows.forEach(p=>{const tr=document.createElement("tr");
+    tr.innerHTML=`<td><input class="p-name" value="${esc(p.name)}" placeholder="第一節"></td>
+      <td><input class="p-subj" value="${esc(p.subject)}" placeholder="國語"></td>
+      <td><input class="p-teacher" value="${esc(p.teacher)}" placeholder="監考老師"></td>
+      <td><input class="p-start" type="time" value="${p.start||""}"></td>
+      <td><input class="p-end" type="time" value="${p.end||""}"></td>
+      <td><button class="rowdel" title="刪除">✕</button></td>`;
+    tr.querySelector(".rowdel").onclick=()=>tr.remove();tb.appendChild(tr);});}
+function esc(s){return String(s??"").replace(/"/g,"&quot;");}
+function collectRows(){return[...$("periodRows").querySelectorAll("tr")].map(tr=>({
+  name:tr.querySelector(".p-name").value.trim(),subject:tr.querySelector(".p-subj").value.trim(),
+  teacher:tr.querySelector(".p-teacher").value.trim(),
+  start:tr.querySelector(".p-start").value,end:tr.querySelector(".p-end").value}));}
+function collectAll(){
+  SchoolCfg.school=$("iSchool").value.trim();SchoolCfg.exam=$("iExam").value.trim();SchoolCfg.notice=$("iNotice").value.trim();
+  SchoolCfg.bellUrl=$("iBellUrl").value.trim();SchoolCfg.bellSec=+$("iBellSec").value||0;
+  SchoolCfg.bellStart=$("iBellStart").checked;SchoolCfg.bellEnd=$("iBellEnd").checked;
+  SchoolCfg.bellWarn=$("iBellWarn").checked;SchoolCfg.warnMin=+$("iWarnMin").value||5;
+  const rows=collectRows().filter(p=>p.start&&p.end);
+  SchoolCfg.periods=rows.map(p=>({name:p.name,subject:p.subject,start:p.start,end:p.end}));
+  RoomCfg.proctors={};rows.forEach(p=>{if(p.start&&p.teacher)RoomCfg.proctors[p.start]=p.teacher;});
+  RoomCfg.room=$("iRoom").value.trim();
+  RoomCfg.should=+$("iShould").value||0;RoomCfg.absent=+$("iAbsent").value||0;RoomCfg.moved=+$("iMoved").value||0;
+}
+
+/* ---------- 事件 ---------- */
+$("gearBtn").onclick=openModal;$("closeX").onclick=closeModal;$("cancelBtn").onclick=closeModal;
+$("overlay").onclick=e=>{if(e.target===$("overlay"))closeModal();};
+$("addRow").onclick=()=>{const r=collectRows();r.push({name:"",subject:"",teacher:"",start:"",end:""});renderRows(r);};
+$("saveBtn").onclick=()=>{collectAll();saveSchool();saveRoom();buildNotices();ensureVideo();render();closeModal();};
+$("resetBtn").onclick=()=>{if(confirm("確定還原全校預設設定？（本場人數不受影響）")){SchoolCfg=Object.assign({},DEFAULT,{periods:DEFAULT.periods.map(p=>({...p}))});openModal();}};
+$("shareBtn").onclick=()=>{collectAll();
+  const share={school:SchoolCfg.school,exam:SchoolCfg.exam,periods:SchoolCfg.periods,notice:SchoolCfg.notice,
+    bellUrl:SchoolCfg.bellUrl,bellSec:SchoolCfg.bellSec,bellStart:SchoolCfg.bellStart,bellEnd:SchoolCfg.bellEnd,bellWarn:SchoolCfg.bellWarn,warnMin:SchoolCfg.warnMin};
+  const url=location.origin+location.pathname+"#cfg="+btoa(unescape(encodeURIComponent(JSON.stringify(share))));
+  $("shareUrl").value=url;$("shareBox").classList.add("show");
+  const ta=$("shareUrl");ta.focus();ta.select();try{navigator.clipboard.writeText(url);}catch(e){}};
+
+$("bellBtn").onclick=enableBell;
+$("testBell").onclick=()=>{if(!bellEnabled)enableBell();setTimeout(ringBell,500);};
+
+let scale=parseFloat(Store.get("examboard_scale")||"1");
+function applyScale(){document.documentElement.style.setProperty("--scale",scale);Store.set("examboard_scale",scale);}
+$("szUp").onclick=()=>{scale=Math.min(1.5,scale+0.05);applyScale();};
+$("szDown").onclick=()=>{scale=Math.max(0.7,scale-0.05);applyScale();};
+applyScale();
+$("fsBtn").onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();};
+document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA")return;
+  if(e.key==="s"||e.key==="S")openModal();if(e.key==="f"||e.key==="F")$("fsBtn").click();});
+
+let wakeLock=null;
+async function keepAwake(){try{wakeLock=await navigator.wakeLock?.request("screen");}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")keepAwake();});
+keepAwake();
+
+/* ---------- 啟動 ---------- */
+loadConfig();buildNotices();updateBellBtn();render();rotateNotice();
+setInterval(render,1000);setInterval(rotateNotice,7000);
+
+/* 載入 YouTube IFrame API */
+(function(){const t=document.createElement("script");t.src="https://www.youtube.com/iframe_api";document.head.appendChild(t);})();
+</script>
+</body>
+</html>
